@@ -1,0 +1,23 @@
+1️⃣ vite.config.js oluştur
+
+Proje kök dizininde (package.json’ın olduğu yerde) yeni bir dosya oluştur:
+vite.config.js
+
+İçine şunu yaz:
+
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+});
+
+2️⃣ Plugin’i yükle (eğer yüklemediysen)
+
+Terminalde çalıştır:
+
+npm install @vitejs/plugin-react --save-dev
+
+
+------------
+npx json-server --watch db.json --port 3000

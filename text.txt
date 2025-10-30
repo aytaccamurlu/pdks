@@ -1,0 +1,83 @@
+const express = require("express");
+const cors = require("cors");
+const bodyParser = require("body-parser");
+const fs = require("fs").promises;
+const path = require("path");
+
+const app = express();
+const PORT = 3000;
+const DB_PATH = path.join(__dirname, "db.json");
+
+app.use(cors());
+app.use(bodyParser.json());
+
+const readDB = async () => {
+  const data = await fs.readFile(DB_PATH, "utf-8");
+  return JSON.parse(data);
+};
+
+const writeDB = async (data) => {
+  await fs.writeFile(DB_PATH, JSON.stringify(data, null, 2));
+};
+// ✅ Tüm personelleri getir
+app.get("/items", async (req, res) => {
+  const db = await readDB();
+  res.json(db.items);
+});
+// ✅ Yeni personel ekle
+app.post("/items", async (req, res) => {
+  const { isim, departman, girisSaati, cikisSaati} = req.body;
+  if (!isim || !departman) return res.status(400).json({ error: "İsim ve Departman zorunlu" });
+
+  const db = await readDB();
+  db.items = db.items || [];
+  const yeniPersonel = { id: db.items.length + 1,
+    isim,
+    departman,
+    girisSaati,
+    cikisSaati, };
+  db.items.push(yeniPersonel);
+  await writeDB(db);
+
+  res.status(201).json(yeniPersonel);
+});
+// ✅ Personel güncelle (PUT)
+app.put("/items/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  const updatedData = req.body;
+  const db = await readDB();
+
+  db.items = db.items.map((p) => (p.id === id ? { ...p, ...updatedData } : p));
+  await writeDB(db);
+
+  res.json({ success: true });
+});
+
+// ✅ Personel sil (DELETE)
+app.delete("/items/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const db = await readDB();
+    db.items = db.items || [];
+
+    const index = db.items.findIndex((p) => p.id === id);
+    if (index === -1) {
+      console.log(`DELETE: item with id=${id} not found`);
+      return res.status(404).json({ error: "Item not found" });
+    }
+
+    const deleted = db.items.splice(index, 1)[0];
+    await writeDB(db);
+    console.log(`DELETE: removed item id=${id}`, deleted);
+    return res.json({ success: true, deleted });
+  } catch (err) {
+    console.error("DELETE error:", err);
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+// ✅ Root test
+app.get("/", (req, res) => {
+  res.send("PDKS API Çalışıyor 🚀");
+});
+
+app.listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));
