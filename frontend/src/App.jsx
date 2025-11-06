@@ -1,174 +1,382 @@
-import { useState, useEffect } from "react";
+import React, { useState } from "react";
+import axios from "axios";
 import "bootstrap/dist/css/bootstrap.min.css";
+import { useNavigate } from "react-router-dom";
 
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = "https://uretim-backend-1.onrender.com";
 
-function PDKSModule() {
-  const [personel, setPersonel] = useState([]);
-  const [isim, setIsim] = useState("");
-  const [departman, setDepartman] = useState("");
-  const [filter, setFilter] = useState("");
+function App() {
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchPersonel();
-  }, []);
+  const [isEmirleri] = useState([{ IsEmriNo: "001" }, { IsEmriNo: "002" }]);
+  const [stokkodu] = useState([{ StokKod: "Mamül01" }, { StokKod: "Mamül02" }]);
+  const [operasyonlar] = useState([{ Kod: "Op1" }, { Kod: "Op2" }]);
+  const [operatorler] = useState([{ Isim: "Ali" }, { Isim: "Ayşe" }]);
+  const [durusTipleri] = useState(["Arıza", "Malzeme", "Bakım"]);
 
-  const fetchPersonel = async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/personeller`);
-      const data = await res.json();
-      setPersonel(data);
-    } catch (err) {
-      console.error("Fetch error:", err);
-      console.warn("Fetch error:", err);
+  const [selectedIsEmri, setSelectedIsEmri] = useState(null);
+  const [selectedStokkodu, setSelectedStokkodu] = useState(null);
+  const [selectedOperasyon, setSelectedOperasyon] = useState(null);
+  const [selectedOperator, setSelectedOperator] = useState(null);
+  const [selectedDurusTipi, setSelectedDurusTipi] = useState("");
+
+  const [planMiktar, setPlanMiktar] = useState("");
+  const [gercekUretim, setGercekUretim] = useState("");
+  const [durusSure, setDurusSure] = useState("");
+  const [fireMiktar, setFireMiktar] = useState("");
+
+  // Başlat butonu
+  const baslatCommand = async () => {
+    if (!selectedIsEmri || !selectedOperasyon || !selectedOperator) {
+      return alert("İş Emri, Operasyon ve Operator seçin!");
     }
-  };
 
-  const addPersonel = async (e) => {
-    e.preventDefault();
-    if (!isim || !departman) return;
-
-    const yeniPersonel = {
-      isim,
-      departman,
-      girisSaati: new Date().toLocaleTimeString(),
-      cikisSaati: "",
-    };
+    const planValue = Number(planMiktar) || 0;
+    const gercekValue = Number(gercekUretim) || 0;
+    const durusValue = Number(durusSure) || 0;    // <-- yeni eklenen
+    const fireValue = Number(fireMiktar) || 0;    // <-- yeni eklenen
 
     try {
-      const res = await fetch(`${BASE_URL}/personeller`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(yeniPersonel),
+      // /baslat endpoint’ini çağır
+      const res = await axios.post(`${BASE_URL}/baslat`, {
+        IsEmriNo: selectedIsEmri.IsEmriNo,
+        StokKod: selectedStokkodu.StokKod,
+        Operasyon: selectedOperasyon.Kod,
+        Operator: selectedOperator.Isim,
+        PlanMiktar: planValue,
+        GercekUretim: gercekValue,
+          DurusSureleri: durusValue,                 // <-- yeni eklenen
+  FireMiktar: fireValue  
       });
-      const data = await res.json();
-      setPersonel([...personel, data]);
-      setIsim("");
-      setDepartman("");
+
+     const kayitId = res.data.id;
+     alert(`İş Emri '${selectedIsEmri.IsEmriNo}' başarıyla başlatıldı!`);
+      // inputları temizle
+      setSelectedIsEmri(null);
+setSelectedStokkodu(null);
+setSelectedOperasyon(null);
+setSelectedOperator(null);
+      setPlanMiktar("");
+      setGercekUretim("");
+      setDurusSure("");
+      setFireMiktar("");
+      setSelectedDurusTipi("");
+
+      // Detay sayfasına yönlendir
+      navigate(`/detay/${kayitId}`);
     } catch (err) {
-      console.error("Post error:", err);
+      console.error(err);
+      alert("Kayıt sırasında hata oluştu!");
     }
   };
-
-  const deletePersonel = async (id) => {
-      if (!id) {
-    console.warn("Geçersiz ID:", id);
-    return;
-  }
-    try {
-      const res = await fetch(`${BASE_URL}/personeller/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      console.error("Delete failed", res.status);
-      return;
-    }
-    setPersonel(prev => prev.filter(p => p.id !== id));
-    } catch (err) {
-      console.error("Delete error:", err);
-    }
-  };
-
-  const cikisYap = async (p) => {
-    try {
-      const updatedPersonel = { ...p, cikisSaati: new Date().toLocaleTimeString() };
-      await fetch(`${BASE_URL}/personeller/${p.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updatedPersonel),
-      });
-      setPersonel(personel.map((item) => (item.id === p.id ? updatedPersonel : item)));
-    } catch (err) {
-      console.error("Update error:", err);
-    }
-  };
-
-  const filteredPersonel = personel.filter(
-    (p) =>
-      p.isim.toLowerCase().includes(filter.toLowerCase()) ||
-      p.departman.toLowerCase().includes(filter.toLowerCase())
-  );
 
   return (
-    <div className="container mt-5">
-      <h1 className="mb-4 text-center">PDKS - Personel Takip Sistemi</h1>
+//     <div className="container mt-4">
+//       <h1>Üretim Takip Modulü</h1>
 
-      {/* Filtreleme */}
-      <input
-        type="text"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        placeholder="İsim veya Departman Ara"
-        className="form-control mb-3"
-      />
+//       Üretim Giriş Card
+//       <div className="card p-3 mb-3">
+//         <h5>Üretim Giriş</h5>
+// <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     İş Emri :
+//   </label>
+//   <div className="col-8">
+// <select
+//           className="form-select mb-2"
+//           value={selectedIsEmri?.IsEmriNo || ""}
+//           onChange={(e) =>
+//             setSelectedIsEmri(isEmirleri.find((i) => i.IsEmriNo === e.target.value))
+//           }
+//         >
+//           <option value="">İş Emri Seç</option>
+//           {isEmirleri.map((i) => (
+//             <option key={i.IsEmriNo} value={i.IsEmriNo}>{i.IsEmriNo}</option>
+//           ))}
+//         </select>
+//   </div>
+//        </div> 
+//        <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Stok Kodu :
+//   </label>
+//   <div className="col-8">
+// <select
+//           className="form-select mb-2"
+//           value={selectedStokkodu?.StokKod || ""}
+//           onChange={(e) =>
+//             setSelectedStokkodu(stokkodu.find((k) => k.StokKod === e.target.value))
+//           }
+//         >
+//           <option value="">StokKodu Seç</option>
+//           {stokkodu.map((k) => (
+//             <option key={k.StokKod} value={k.StokKod}>{k.StokKod}</option>
+//           ))}
+//         </select>
+//   </div>
+//      </div>  
+//      <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Operasyon :
+//   </label>
+//   <div className="col-8">
+//     <select
+//           className="form-select mb-2"
+//           value={selectedOperasyon?.Kod || ""}
+//           onChange={(e) =>
+//             setSelectedOperasyon(operasyonlar.find((o) => o.Kod === e.target.value))
+//           }
+//         >
+//           <option value="">Operasyon Seç</option>
+//           {operasyonlar.map((o) => (
+//             <option key={o.Kod} value={o.Kod}>{o.Kod}</option>
+//           ))}
+//         </select>
+//     </div> 
+//          </div> 
+//    <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Operator :
+//   </label>
+//   <div className="col-8">
+// <select
+//           className="form-select mb-2"
+//           value={selectedOperator?.Isim || ""}
+//           onChange={(e) =>
+//             setSelectedOperator(operatorler.find((op) => op.Isim === e.target.value))
+//           }
+//         >
+//           <option value="">Operator Seç</option>
+//           {operatorler.map((op) => (
+//             <option key={op.Isim} value={op.Isim}>{op.Isim}</option>
+//           ))}
+//         </select>
+//   </div>    
+// </div>
+// <div className="card p-3 mb-3">
 
-      {/* Personel Ekleme */}
-      <form onSubmit={addPersonel} className="d-flex gap-2 mb-4">
-        <input
-          type="text"
-          value={isim}
-          onChange={(e) => setIsim(e.target.value)}
-          placeholder="Personel İsmi"
-          className="form-control"
-          required
-        />
-        <input
-          type="text"
-          value={departman}
-          onChange={(e) => setDepartman(e.target.value)}
-          placeholder="Departman"
-          className="form-control"
-          required
-        />
-        <button type="submit" className="btn btn-success">
-          Ekle
-        </button>
-      </form>
 
-      {/* Personel Listesi */}
-      <div className="d-flex flex-column gap-3">
-        {filteredPersonel.map((p) => (
-          <div
-            key={p.id}
-            className="card shadow-sm hover-shadow"
-            style={{ transition: "0.3s" }}
-          >
-            <div className="card-body d-flex justify-content-between align-items-center">
-              <div>
-                <strong>{p.isim}</strong> - {p.departman} <br />
-                Giriş: {p.girisSaati} | Çıkış: {p.cikisSaati || "-"}
-              </div>
-              <div className="d-flex gap-2">
-                {!p.cikisSaati && (
-                  <button
-                    className="btn btn-sm btn-warning"
-                    onClick={() => cikisYap(p)}
-                  >
-                    Çıkış Yap
-                  </button>
-                )}
-                <button
-                  className="btn btn-sm btn-danger"
-                  onClick={() => deletePersonel(p.id)}
-                >
-                  Sil
-                </button>
-              </div>
-            </div>
+//  <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Planlanan Miktar :
+//   </label>
+//   <div className="col-8">
+// <input
+//           className="form-control mb-2"
+//           placeholder="Planlanan Miktar"
+//           value={planMiktar}
+//           onChange={(e) => setPlanMiktar(e.target.value)}
+//         />
+//   </div>
+// </div>
+
+//  <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Duruş Sebebi :
+//   </label>
+//   <div className="col-8">
+//  <select
+//           className="form-select mb-2"
+//           value={selectedDurusTipi}
+//           onChange={(e) => setSelectedDurusTipi(e.target.value)}
+//         >
+//           <option value="">Duruş Nedeni Seç</option>
+//           {durusTipleri.map((tip, index) => (
+//             <option key={index} value={tip}>{tip}</option>
+//           ))}
+//         </select>
+
+//         <input
+//           className="form-control mb-2"
+//           placeholder="Duruş Süresi (dk)"
+//           value={durusSure}
+//           onChange={(e) => setDurusSure(e.target.value)}
+//         />
+//   </div>
+//         </div> 
+      
+      
+
+       
+  
+
+//     <div className="row mb-2">
+//   <label className="col-4 col-form-label fw-semibold">
+//     Fire Miktar :
+//   </label>
+//   <div className="col-8">
+//         <input
+//           type="number"
+//           className="form-control mb-2"
+//           placeholder="Fire Miktar"
+//           value={fireMiktar}
+//           onChange={(e) => setFireMiktar(Number(e.target.value))}
+//         />
+//       </div>
+//         </div>
+// </div>
+// </div>
+
+
+
+<div className="container mt-4">
+
+  <h2>Üretim Takip Modulü</h2>
+
+  <div className="row">
+
+    {/* SOL CARD */}
+    <div className="col-6">
+      <div className="card p-3 mb-3">
+        <h5>Üretim Giriş</h5>
+
+        {/* İş Emri */}
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">İş Emri :</label>
+          <div className="col-8">
+            <select className="form-select"
+              value={selectedIsEmri?.IsEmriNo || ""}
+              onChange={(e)=>setSelectedIsEmri(isEmirleri.find(i=>i.IsEmriNo === e.target.value))}
+            >
+              <option value="">İş Emri Seç</option>
+              {isEmirleri.map(i=> <option key={i.IsEmriNo} value={i.IsEmriNo}>{i.IsEmriNo}</option>)}
+            </select>
           </div>
-        ))}
-      </div>
+        </div>
 
-      <style>{`
-        .hover-shadow:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 6px 12px rgba(0,0,0,0.15) !important;
-        }
-        input:focus {
-          box-shadow: 0 0 5px rgba(0, 123, 255, 0.7);
-          border-color: #007bff;
-        }
-      `}</style>
+        {/* Stok */}
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Stok Kodu :</label>
+          <div className="col-8">
+            <select className="form-select"
+              value={selectedStokkodu?.StokKod || ""}
+              onChange={(e)=>setSelectedStokkodu(stokkodu.find(k=>k.StokKod === e.target.value))}
+            >
+              <option value="">StokKodu Seç</option>
+              {stokkodu.map(k=> <option key={k.StokKod} value={k.StokKod}>{k.StokKod}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* operasyon */}
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Operasyon :</label>
+          <div className="col-8">
+            <select className="form-select"
+              value={selectedOperasyon?.Kod || ""}
+              onChange={(e)=>setSelectedOperasyon(operasyonlar.find(o=>o.Kod === e.target.value))}
+            >
+              <option value="">Operasyon Seç</option>
+              {operasyonlar.map(o=> <option key={o.Kod} value={o.Kod}>{o.Kod}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* operator */}
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Operator :</label>
+          <div className="col-8">
+            <select className="form-select"
+              value={selectedOperator?.Isim || ""}
+              onChange={(e)=>setSelectedOperator(operatorler.find(op=>op.Isim === e.target.value))}
+            >
+              <option value="">Operator Seç</option>
+              {operatorler.map(op=> <option key={op.Isim} value={op.Isim}>{op.Isim}</option>)}
+            </select>
+          </div>
+        </div>
+
+      </div>
     </div>
+
+
+
+
+    {/* SAĞ CARD */}
+    <div className="col-6">
+      <div className="card p-3 mb-3">
+        <h5>Üretim Bilgi</h5>
+
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Planlanan :</label>
+          <div className="col-8">
+            <input className="form-control"
+              placeholder="Planlanan Miktar"
+              value={planMiktar}
+              onChange={(e)=>setPlanMiktar(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Duruş :</label>
+          <div className="col-8">
+            <select className="form-select mb-2"
+              value={selectedDurusTipi}
+              onChange={(e)=>setSelectedDurusTipi(e.target.value)}
+            >
+              <option value="">Duruş Nedeni Seç</option>
+              {durusTipleri.map((tip,i)=><option key={i} value={tip}>{tip}</option>)}
+            </select>
+
+            <input className="form-control"
+              placeholder="Duruş Süresi (dk)"
+              value={durusSure}
+              onChange={(e)=>setDurusSure(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="row mb-2">
+          <label className="col-4 col-form-label fw-semibold">Fire :</label>
+          <div className="col-8">
+            <input type="number" className="form-control"
+              placeholder="Fire Miktar"
+              value={fireMiktar}
+              onChange={(e)=>setFireMiktar(Number(e.target.value))}
+            />
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+<div className="text-center">
+<button className="btn w-25 mb-3 fw-bold"
+  style={{
+    background: "linear-gradient(135deg,#0077ff,#00c6ff)",
+    border:"none",
+    fontSize: "18px",
+    padding:"14px",
+    borderRadius:"12px",
+    letterSpacing:"0.5px",
+    boxShadow:"0 4px 10px rgba(0,0,0,0.15)"
+  }}
+  onClick={baslatCommand}
+>
+  🚀 ÜRETİMİ BAŞLAT
+       </button>
+</div>
+      {/* Başlat Butonu */}
+      
+      <footer style={{
+  position:"fixed",
+  bottom:0,
+  left:0,
+  width:"100%",
+  textAlign:"center",
+  padding:"6px 0",
+  fontSize:"22px",
+  backdropFilter:"blur(4px)",
+  background:"rgba(255,255,255,0.0)",
+  zIndex:9999 // transparan
+}}>
+  © 2025 Aytaç Çamurlu - Üretim Takip Sistemi - Web / Mobil / Masaüstü Entegrasyonu
+</footer>
+    </div>
+   
   );
 }
 
-export default PDKSModule;
+export default App;
